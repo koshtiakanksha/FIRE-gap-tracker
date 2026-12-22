@@ -8,6 +8,8 @@ interface ChartViewToggleProps {
   monteCarloChartPaths: MonteCarloChartPoint[];
   numSimulations: number;
   currentAge: number;
+  /** Base-case FIRE age, passed through so the range chart can mark the crossing point. */
+  fireAge?: number | null;
 }
 
 type ChartView = "range" | "monte-carlo";
@@ -24,6 +26,7 @@ export default function ChartViewToggle({
   monteCarloChartPaths,
   numSimulations,
   currentAge,
+  fireAge,
 }: ChartViewToggleProps) {
   const [view, setView] = useState<ChartView>("range");
 
@@ -39,7 +42,7 @@ export default function ChartViewToggle({
       </div>
 
       {view === "range" ? (
-        <GrowthChart combinedProjection={combinedProjection} currentAge={currentAge} />
+        <GrowthChart combinedProjection={combinedProjection} currentAge={currentAge} fireAge={fireAge} />
       ) : (
         <MonteCarloChart chartPaths={monteCarloChartPaths} currentAge={currentAge} numSimulations={numSimulations} />
       )}

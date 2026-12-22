@@ -7,6 +7,7 @@ import {
   CartesianGrid,
   Tooltip,
   Legend,
+  ReferenceDot,
 } from "recharts";
 import type { CombinedProjectionPoint } from "../types/fire";
 import { formatCurrencyCompact, formatCurrency } from "../lib/formatters";
@@ -15,6 +16,13 @@ import { RETURN_PATH_STYLES, FIRE_TARGET_STYLE } from "../lib/returnPathStyles";
 interface GrowthChartProps {
   combinedProjection: CombinedProjectionPoint[];
   currentAge: number;
+  /**
+   * Base-case FIRE age, when on-track. When set, the chart trims shortly
+   * after this age and marks the crossing point with a labeled dot, so the
+   * eye lands on "this is where you hit your number" instead of a long,
+   * ambiguous climb.
+   */
+  fireAge?: number | null;
 }
 
 // dataKey -> style lookup, built once from the shared style map so the chart
@@ -72,10 +80,26 @@ function ChartTooltip({ active, payload, label }: { active?: boolean; payload?: 
   );
 }
 
-export default function GrowthChart({ combinedProjection, currentAge }: GrowthChartProps) {
+export default function GrowthChart({ combinedProjection, currentAge, fireAge }: GrowthChartProps) {
+  // Trim the series to end shortly after the base-case FIRE age so the chart
+  // reads as "here's the climb to your number," not a 40-year runway that
+  // dwarfs the moment that actually matters. ~3 years of tail keeps the
+  // crossing point off the right edge.
+  const trimmed =
+    typeof fireAge === "number" && isFinite(fireAge)
+      ? combinedProjection.filter((p) => p.age <= fireAge + 3)
+      : combinedProjection;
+
+  // The point where the base-case line crosses its FIRE target — marked with
+  // a dot and a label below.
+  const crossing =
+    typeof fireAge === "number" && isFinite(fireAge)
+      ? findCrossingPoint(trimmed.length > 0 ? trimmed : combinedProjection, fireAge)
+      : null;
+
   // Down-sample for the chart so we're not plotting hundreds of points on
   // mobile, while keeping every line visually smooth.
-  const sampled = downsample(combinedProjection, 90);
+  const sampled = downsample(trimmed.length > 1 ? trimmed : combinedProjection, 90);
 
   return (
     <div className="rounded-xl border border-paper-dim bg-white p-5 shadow-sm">
@@ -151,6 +175,23 @@ export default function GrowthChart({ combinedProjection, currentAge }: GrowthCh
               isAnimationActive
               animationDuration={500}
             />
+            {crossing && (
+              <ReferenceDot
+                x={crossing.age}
+                y={crossing.base}
+                r={6}
+                fill={RETURN_PATH_STYLES.base.color}
+                stroke="#ffffff"
+                strokeWidth={2}
+                label={{
+                  value: `Stop working at ${Math.round(crossing.age)}`,
+                  position: "top",
+                  fontSize: 12,
+                  fontWeight: 600,
+                  fill: "#0f1b2d",
+                }}
+              />
+            )}
           </ComposedChart>
         </ResponsiveContainer>
       </div>
@@ -162,6 +203,16 @@ export default function GrowthChart({ combinedProjection, currentAge }: GrowthCh
       </p>
     </div>
   );
+}
+
+/**
+ * Finds the first projection point at or past the FIRE age — the moment the
+ * base-case line clears its target. Used to place the marker dot. Returns
+ * null if no point reaches that age (shouldn't happen when fireAge came from
+ * the same inputs, but keeps the chart safe if it ever doesn't).
+ */
+function findCrossingPoint(points: CombinedProjectionPoint[], fireAge: number): CombinedProjectionPoint | null {
+  return points.find((p) => p.age >= fireAge) ?? null;
 }
 
 function downsample(points: CombinedProjectionPoint[], maxPoints: number): CombinedProjectionPoint[] {

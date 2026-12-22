@@ -10,6 +10,24 @@ A financial independence simulation dashboard that models FIRE timelines, requir
 
 ---
 
+## The first screen: one question, one answer
+
+A new visitor lands on a mobile-first front door, not the full dashboard. It asks three things — your age, how much you've saved, and how much you save each month — and shows one big answer: **"You could stop working at 52."** The boxes start empty, so the answer is always the visitor's own, never a leftover sample.
+
+Everything heavier (the growth chart, the conservative/base/optimistic range, Monte Carlo, the risk read) lives behind a **"See the full breakdown"** button, which carries the same three answers into the complete dashboard so the detailed numbers always match the headline.
+
+Other front-door touches aimed at getting the link passed around:
+
+- **"Save $___ more a month" slider** — drag it and the age moves live.
+- **Share button** — produces a card that reveals the age only, never a dollar amount: *"I can stop working at 52. When can you?"* Uses the native share sheet on phones (one tap to X, LinkedIn, WhatsApp) and falls back to copying the link.
+- **Social preview card** — `og:` and `twitter:` meta tags plus a 1200×630 preview image (`public/og-image.png`), so pasting the link shows a card on X, LinkedIn, and WhatsApp.
+- **Privacy, up front** — "Nothing leaves your browser. No sign-up." All math runs client-side; the only thing ever sent off-device is two anonymous analytics counts.
+- **Credit** — a link back to [@akankshaIRL](https://x.com/akankshaIRL).
+
+> **Planned next (not yet built):** a small public counter — *"2,140 plans checked."* It's deliberately left for once the real analytics numbers exist, so the number is never fabricated. It would read the `saw_result` count from the analytics source and render near the headline.
+
+---
+
 ## Overview
 
 FIRE Gap Tracker turns a small set of financial inputs into a clear FIRE (Financial Independence, Retire Early) roadmap. It answers one question well:
@@ -175,6 +193,7 @@ This is a static site with no backend — it deploys anywhere that serves static
 1. Push this repo to GitHub.
 2. Import the repo in Vercel.
 3. Framework preset: Vite. Build command: `npm run build`. Output directory: `dist`.
+4. **Turn on Web Analytics:** in the Vercel project, open the **Analytics** tab and enable Web Analytics. The app already mounts the `@vercel/analytics` component and reports two custom events — `saw_result` and `shared` — so once it's enabled you'll see visitor counts, traffic sources, and those two actions with no extra code. The events carry no personal data (no ages, no dollar amounts); see `src/lib/analytics.ts`.
 
 **Netlify**
 1. Push this repo to GitHub.
