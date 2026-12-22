@@ -1,0 +1,869 @@
+diff --git a/src/components/Dashboard.tsx b/src/components/Dashboard.tsx
+index dd590b0..af293ed 100644
+--- a/src/components/Dashboard.tsx
++++ b/src/components/Dashboard.tsx
+@@ -219,10 +219,10 @@ function DashboardHeader({ onBack }: { onBack: () => void }) {
+           onClick={onBack}
+           className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-paper/60 transition-colors hover:text-paper"
+         >
+-          ← Back to the one-answer view
++          ← Back
+         </button>
+         <p className="font-mono-num text-xs uppercase tracking-[0.2em] text-gold">Financial independence dashboard</p>
+-        <h1 className="mt-2 font-display text-3xl font-semibold text-paper sm:text-4xl">The full breakdown</h1>
++        <h1 className="mt-2 font-display text-3xl font-semibold text-paper sm:text-4xl">All the maths</h1>
+         <p className="mt-2 text-base text-paper/70">
+           Every chart, range, and assumption behind your number. Adjust any input to see it move.
+         </p>
+diff --git a/src/components/QuickStart.tsx b/src/components/QuickStart.tsx
+index 537a10d..6056ce2 100644
+--- a/src/components/QuickStart.tsx
++++ b/src/components/QuickStart.tsx
+@@ -1,12 +1,15 @@
+ import { useEffect, useMemo, useState } from "react";
+ import ShareButton from "./ShareButton";
++import ResultTabs from "./ResultTabs";
+ import {
+   estimateFireAge,
++  isPastWorkingLifetime,
+   quickAnswersAreComplete,
+   type QuickAnswers,
++  type QuickAssumptions,
+ } from "../lib/quickEstimate";
++import { calculateFireResults } from "../lib/fireCalculations";
+ import type { FireInputs } from "../types/fire";
+-import { formatAge } from "../lib/formatters";
+ 
+ interface QuickStartProps {
+   /**
+@@ -34,28 +37,28 @@ export default function QuickStart({ onSeeFullBreakdown, onResultShown }: QuickS
+   const [age, setAge] = useState("");
+   const [savings, setSavings] = useState("");
+   const [monthly, setMonthly] = useState("");
++  const [spending, setSpending] = useState("");
+   /** Extra monthly saving from the "Save more" slider, added on top of the box. */
+   const [extraMonthly, setExtraMonthly] = useState(0);
++  /** Fine-tune tab overrides (growth, inflation, spend rate). Empty = defaults. */
++  const [assumptions, setAssumptions] = useState<QuickAssumptions>({});
+   const [hasShownResult, setHasShownResult] = useState(false);
+ 
+-  const answers: Partial<QuickAnswers> = {
+-    currentAge: parseNumber(age),
+-    currentSavings: parseNumber(savings),
+-    monthlySaving: addFinite(parseNumber(monthly), extraMonthly),
+-  };
++  const currentAge = parseNumber(age);
++  const currentSavings = parseNumber(savings);
++  const monthlySaving = addFinite(parseNumber(monthly), extraMonthly);
++  const monthlySpending = parseNumber(spending);
+ 
+-  const currentAge = answers.currentAge;
+-  const currentSavings = answers.currentSavings;
+-  const monthlySaving = answers.monthlySaving;
++  const answers = useMemo<QuickAnswers | null>(() => {
++    const candidate = { currentAge, currentSavings, monthlySaving, monthlySpending };
++    return quickAnswersAreComplete(candidate) ? candidate : null;
++  }, [currentAge, currentSavings, monthlySaving, monthlySpending]);
+ 
+-  const estimate = useMemo(() => {
+-    if (!quickAnswersAreComplete({ currentAge, currentSavings, monthlySaving })) return null;
+-    return estimateFireAge({ currentAge, currentSavings, monthlySaving } as QuickAnswers);
+-  }, [currentAge, currentSavings, monthlySaving]);
++  const estimate = useMemo(() => (answers ? estimateFireAge(answers, assumptions) : null), [answers, assumptions]);
++  const results = useMemo(() => (estimate ? calculateFireResults(estimate.inputs) : null), [estimate]);
+ 
+   // Count "saw my result" exactly once, the first time a real age appears.
+-  // No numbers are sent — see lib/analytics.ts. Done in an effect, not during
+-  // render, so the state update and analytics call stay out of the render path.
++  // No numbers are sent — see lib/analytics.ts.
+   const hasOnTrackResult = Boolean(estimate && estimate.status === "on-track" && estimate.fireAge !== null);
+   useEffect(() => {
+     if (hasOnTrackResult && !hasShownResult) {
+@@ -64,96 +67,63 @@ export default function QuickStart({ onSeeFullBreakdown, onResultShown }: QuickS
+     }
+   }, [hasOnTrackResult, hasShownResult, onResultShown]);
+ 
++  const shareableAge =
++    estimate && estimate.status === "on-track" && !isPastWorkingLifetime(estimate.fireAge) ? estimate.fireAge : null;
++
+   return (
+     <div className="mx-auto flex min-h-[100svh] max-w-xl flex-col justify-center px-5 py-8 sm:py-12">
+-      {/* Privacy + no sign-up, right at the top. */}
+-      <p className="mb-6 text-center text-xs font-medium text-slate">
+-        Nothing leaves your browser. No sign-up.
+-      </p>
++      <p className="mb-5 text-center text-xs font-medium text-slate">Your numbers never leave your browser. No sign-up.</p>
+ 
+       <div className="text-center">
+-        <span className="inline-block rounded-full bg-ink/5 px-2.5 py-1 font-mono-num text-[11px] font-semibold uppercase tracking-[0.15em] text-slate">
+-          FIRE
+-        </span>
+-        <h1 className="mt-3 font-display text-3xl font-semibold leading-tight text-ink sm:text-4xl">
+-          When can I stop working?
+-        </h1>
++        <h1 className="font-display text-3xl font-semibold leading-tight text-ink sm:text-4xl">When can I stop working?</h1>
++        <p className="mx-auto mt-2 max-w-sm text-sm text-slate">
++          <span className="font-semibold text-ink">FIRE</span> = Financial Independence, Retire Early. The day your
++          savings can pay your bills for good.
++        </p>
+       </div>
+ 
+-      {/* Three questions. */}
+-      <div className="mt-7 space-y-4">
+-        <QuickField
+-          id="q-age"
+-          label="How old are you?"
+-          value={age}
+-          onChange={setAge}
+-          suffix="years"
+-          placeholder="30"
+-        />
+-        <QuickField
+-          id="q-savings"
+-          label="How much have you saved so far?"
+-          value={savings}
+-          onChange={setSavings}
+-          prefix="$"
+-          placeholder="25,000"
+-        />
+-        <QuickField
+-          id="q-monthly"
+-          label="How much do you save each month?"
+-          value={monthly}
+-          onChange={setMonthly}
+-          prefix="$"
+-          placeholder="1,000"
+-        />
++      {/* Four questions, two per row. */}
++      <div className="mt-7 grid grid-cols-2 gap-3">
++        <QuickField id="q-age" label="Your age" value={age} onChange={setAge} suffix="yrs" placeholder="30" />
++        <QuickField id="q-savings" label="Saved so far" value={savings} onChange={setSavings} prefix="$" placeholder="25000" />
++        <QuickField id="q-monthly" label="You save / month" value={monthly} onChange={setMonthly} prefix="$" placeholder="1000" />
++        <QuickField id="q-spend" label="You spend / month" value={spending} onChange={setSpending} prefix="$" placeholder="4000" />
+       </div>
+ 
+       {/* The one big answer. */}
+       <div className="mt-8" aria-live="polite">
+-        {estimate ? (
+-          <Answer estimate={estimate} />
++        {estimate && answers ? (
++          <Answer estimate={estimate} currentAge={answers.currentAge} />
+         ) : (
+-          <p className="text-center text-sm text-slate">
+-            Fill in the three boxes above to see the age you could stop working.
+-          </p>
++          <p className="text-center text-sm text-slate">Fill in all four to see your age.</p>
+         )}
+       </div>
+ 
+-      {/* Slider: "Save $___ more a month" moves the age as you drag. */}
+-      {estimate && (
+-        <SaveMoreSlider
+-          extraMonthly={extraMonthly}
+-          onChange={setExtraMonthly}
+-        />
++      {estimate && answers && results && estimate.status === "on-track" && (
++        <Timeline currentAge={answers.currentAge} fireAge={estimate.fireAge} progressPct={results.progressPct} />
+       )}
+ 
+-      {/* Share + full breakdown. */}
+-      {estimate && estimate.status === "on-track" && estimate.fireAge !== null && (
+-        <div className="mt-8 flex flex-col items-center gap-4">
+-          <ShareButton fireAge={estimate.fireAge} />
+-          <button
+-            type="button"
+-            onClick={() => onSeeFullBreakdown(estimate.inputs)}
+-            className="text-sm font-medium text-slate underline decoration-slate/40 underline-offset-4 transition-colors hover:text-ink"
+-          >
+-            See the full breakdown →
+-          </button>
+-        </div>
++      {estimate && estimate.status !== "already-fi" && (
++        <SaveMoreSlider extraMonthly={extraMonthly} onChange={setExtraMonthly} />
+       )}
+ 
+-      {/* Even when we can't name an age, let people open the detailed view. */}
+-      {estimate && estimate.status !== "on-track" && (
+-        <div className="mt-8 flex justify-center">
+-          <button
+-            type="button"
+-            onClick={() => onSeeFullBreakdown(estimate.inputs)}
+-            className="text-sm font-medium text-slate underline decoration-slate/40 underline-offset-4 transition-colors hover:text-ink"
+-          >
+-            See the full breakdown →
+-          </button>
++      {shareableAge !== null && (
++        <div className="mt-6 flex justify-center">
++          <ShareButton fireAge={shareableAge} />
+         </div>
+       )}
+ 
++      {estimate && answers && results && (
++        <ResultTabs
++          answers={answers}
++          assumptions={assumptions}
++          onAssumptionsChange={setAssumptions}
++          inputs={estimate.inputs}
++          results={results}
++          onShowAllMaths={() => onSeeFullBreakdown(estimate.inputs)}
++        />
++      )}
++
+       <p className="mt-10 text-center text-xs text-slate/80">
+         Made by{" "}
+         <a
+@@ -170,29 +140,52 @@ export default function QuickStart({ onSeeFullBreakdown, onResultShown }: QuickS
+   );
+ }
+ 
+-function Answer({ estimate }: { estimate: ReturnType<typeof estimateFireAge> }) {
++function Answer({ estimate, currentAge }: { estimate: ReturnType<typeof estimateFireAge>; currentAge: number }) {
+   if (estimate.status === "already-fi") {
+     return (
+-      <p className="text-center font-display text-2xl font-semibold leading-tight text-moss sm:text-3xl">
+-        You could stop working today.
+-      </p>
++      <div className="text-center">
++        <p className="font-display text-4xl font-semibold text-moss sm:text-5xl">You're already there.</p>
++        <p className="mt-2 text-sm text-slate">Your savings could cover your spending today.</p>
++      </div>
+     );
+   }
+ 
+-  if (estimate.status === "unreachable" || estimate.fireAge === null) {
++  if (estimate.status === "unreachable" || isPastWorkingLifetime(estimate.fireAge)) {
+     return (
+-      <p className="text-center text-base text-slate">
+-        At this savings rate, the numbers don't reach a stopping point within a lifetime. Try the slider below, or open
+-        the full breakdown to adjust the assumptions.
+-      </p>
++      <div className="text-center">
++        <p className="font-display text-3xl font-semibold leading-tight text-ink sm:text-4xl">Not before 90 at this pace.</p>
++        <p className="mt-2 text-sm text-slate">Drag the slider below. Even a little more each month changes this fast.</p>
++      </div>
+     );
+   }
+ 
++  const years = Math.max(0, Math.round((estimate.fireAge as number) - currentAge));
+   return (
+-    <p className="text-center font-display text-3xl font-semibold leading-tight text-ink sm:text-5xl">
+-      You could stop working at{" "}
+-      <span className="text-ember">{formatAge(estimate.fireAge)}</span>.
+-    </p>
++    <div className="text-center">
++      <p className="font-display text-2xl font-semibold text-ink sm:text-3xl">You could stop working at</p>
++      <p className="font-display text-7xl font-semibold leading-none text-ember sm:text-8xl">{estimate.fireAge}</p>
++      <p className="mt-2 text-sm text-slate">
++        That's {years} {years === 1 ? "year" : "years"} from now.
++      </p>
++    </div>
++  );
++}
++
++/** A simple "today → free" bar: how much of the goal is already saved. */
++function Timeline({ currentAge, fireAge, progressPct }: { currentAge: number; fireAge: number | null; progressPct: number }) {
++  if (fireAge === null || isPastWorkingLifetime(fireAge)) return null;
++  const pct = Math.min(100, Math.max(0, progressPct));
++  return (
++    <div className="mt-6">
++      <div className="flex justify-between text-xs font-medium text-slate">
++        <span>Today · {Math.round(currentAge)}</span>
++        <span>Free · {fireAge}</span>
++      </div>
++      <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-paper-dim">
++        <div className="h-full rounded-full bg-ember" style={{ width: `${Math.max(pct, 1.5)}%` }} />
++      </div>
++      <p className="mt-1 text-xs text-slate">{Math.round(pct)}% of the way there</p>
++    </div>
+   );
+ }
+ 
+@@ -207,11 +200,11 @@ function SaveMoreSlider({
+   onChange: (value: number) => void;
+ }) {
+   return (
+-    <div className="mt-8 rounded-xl border border-paper-dim bg-white/60 p-4">
++    <div className="mt-6 rounded-xl border border-paper-dim bg-white/60 p-4">
+       <label htmlFor="save-more" className="flex items-baseline justify-between text-sm font-medium text-ink">
+         <span>
+-          Save{" "}
+-          <span className="font-mono-num text-ember">${extraMonthly.toLocaleString("en-US")}</span> more a month
++          What if you saved{" "}
++          <span className="font-mono-num text-ember">+${extraMonthly.toLocaleString("en-US")}</span> a month?
+         </span>
+         {extraMonthly > 0 && (
+           <button
+@@ -233,7 +226,7 @@ function SaveMoreSlider({
+         onChange={(e) => onChange(Number(e.target.value))}
+         className="mt-3 w-full accent-ember"
+       />
+-      <p className="mt-1 text-xs text-slate">Drag to see how saving more moves the age.</p>
++      <p className="mt-1 text-xs text-slate">Drag it and watch your age move.</p>
+     </div>
+   );
+ }
+@@ -273,7 +266,7 @@ function QuickField({
+           value={value}
+           onChange={(e) => onChange(e.target.value)}
+           placeholder={placeholder}
+-          className={`w-full rounded-xl border border-paper-dim bg-white py-3.5 font-mono-num text-lg text-ink shadow-sm transition-colors hover:border-slate/40 focus-visible:outline-none ${
++          className={`w-full rounded-xl border border-paper-dim bg-white py-3 font-mono-num text-base text-ink shadow-sm transition-colors hover:border-slate/40 focus-visible:outline-none ${
+             prefix ? "pl-8" : "px-4"
+           } ${suffix ? "pr-16" : "pr-4"}`}
+         />
+diff --git a/src/components/ResultTabs.tsx b/src/components/ResultTabs.tsx
+new file mode 100644
+index 0000000..87dd17a
+--- /dev/null
++++ b/src/components/ResultTabs.tsx
+@@ -0,0 +1,344 @@
++import { useEffect, useId, useMemo, useState } from "react";
++import {
++  ResponsiveContainer,
++  ComposedChart,
++  Area,
++  Line,
++  XAxis,
++  YAxis,
++  ReferenceDot,
++  ReferenceLine,
++} from "recharts";
++import type { FireInputs, FireResults } from "../types/fire";
++import type { QuickAnswers, QuickAssumptions } from "../lib/quickEstimate";
++import { estimateFireAge, MAX_SHOWN_AGE, QUICK_DEFAULTS } from "../lib/quickEstimate";
++import { calculateMonteCarloSummary } from "../lib/monteCarlo";
++import { createSeededRandom } from "../lib/randomGenerator";
++import { formatAgeCapped, formatMoneyShort } from "../lib/formatters";
++import { useDebouncedValue } from "../lib/useDebouncedValue";
++
++type TabKey = "goal" | "faster" | "markets" | "tune";
++
++const TABS: { key: TabKey; label: string }[] = [
++  { key: "goal", label: "Your goal" },
++  { key: "faster", label: "Get there faster" },
++  { key: "markets", label: "Good & bad years" },
++  { key: "tune", label: "Fine-tune" },
++];
++
++interface ResultTabsProps {
++  answers: QuickAnswers;
++  assumptions: QuickAssumptions;
++  onAssumptionsChange: (next: QuickAssumptions) => void;
++  inputs: FireInputs;
++  results: FireResults;
++  onShowAllMaths: () => void;
++}
++
++/**
++ * Four small tabs under the big answer. Nothing opens until the visitor
++ * picks one, and each tab shows one picture or one number plus one line,
++ * so the first screen stays calm and the detail is there for anyone curious.
++ */
++export default function ResultTabs(props: ResultTabsProps) {
++  const [open, setOpen] = useState<TabKey | null>(null);
++  const baseId = useId();
++
++  return (
++    <div className="mt-8">
++      <p className="mb-2 text-center text-xs font-medium uppercase tracking-[0.15em] text-slate">Want to dig in?</p>
++      <div role="tablist" aria-label="More about your answer" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
++        {TABS.map((tab) => {
++          const selected = open === tab.key;
++          return (
++            <button
++              key={tab.key}
++              type="button"
++              role="tab"
++              id={`${baseId}-tab-${tab.key}`}
++              aria-selected={selected}
++              aria-controls={`${baseId}-panel-${tab.key}`}
++              onClick={() => setOpen(selected ? null : tab.key)}
++              className={`rounded-xl border px-3 py-2.5 text-sm font-medium transition-colors ${
++                selected
++                  ? "border-ink bg-ink text-paper"
++                  : "border-paper-dim bg-white text-ink hover:border-slate/40"
++              }`}
++            >
++              {tab.label}
++            </button>
++          );
++        })}
++      </div>
++
++      {open && (
++        <div
++          role="tabpanel"
++          id={`${baseId}-panel-${open}`}
++          aria-labelledby={`${baseId}-tab-${open}`}
++          className="mt-3 rounded-2xl border border-paper-dim bg-white p-5 shadow-sm"
++        >
++          {open === "goal" && <GoalPanel {...props} />}
++          {open === "faster" && <FasterPanel {...props} />}
++          {open === "markets" && <MarketsPanel {...props} />}
++          {open === "tune" && <TunePanel {...props} />}
++        </div>
++      )}
++    </div>
++  );
++}
++
++/* ------------------------------------------------------------------ */
++/* Your goal                                                           */
++/* ------------------------------------------------------------------ */
++
++function GoalPanel({ inputs, results }: ResultTabsProps) {
++  const pct = Math.min(100, Math.max(0, results.progressPct));
++  return (
++    <div>
++      <p className="text-sm text-slate">You need about</p>
++      <p className="font-display text-5xl font-semibold leading-none text-ink">
++        {formatMoneyShort(results.fireNumberToday)}
++      </p>
++      <p className="mt-3 text-sm text-ink">
++        {formatMoneyShort(inputs.annualExpenses)} a year ÷ {inputs.safeWithdrawalRatePct}% ={" "}
++        {formatMoneyShort(results.fireNumberToday)}. At that size, your savings can pay your bills every year without
++        running out.
++      </p>
++      <div className="mt-4 h-3 w-full overflow-hidden rounded-full bg-paper-dim">
++        <div className="h-full rounded-full bg-moss" style={{ width: `${Math.max(pct, 1.5)}%` }} />
++      </div>
++      <p className="mt-1.5 text-xs text-slate">
++        You have {formatMoneyShort(inputs.currentAssets)} of it ({Math.round(pct)}%). In today's money.
++      </p>
++    </div>
++  );
++}
++
++/* ------------------------------------------------------------------ */
++/* Get there faster                                                    */
++/* ------------------------------------------------------------------ */
++
++function roundTo(value: number, step: number) {
++  return Math.max(step, Math.round(value / step) * step);
++}
++
++function FasterPanel({ answers, assumptions }: ResultTabsProps) {
++  const rows = useMemo(() => {
++    const now = estimateFireAge(answers, assumptions).fireAge;
++    const spend = answers.monthlySpending ?? QUICK_DEFAULTS.annualExpenses / 12;
++    const extraSave = roundTo(Math.max(answers.monthlySaving * 0.25, 200), 50);
++    const lessSpend = roundTo(Math.max(spend * 0.1, 100), 50);
++
++    const saveMore = estimateFireAge({ ...answers, monthlySaving: answers.monthlySaving + extraSave }, assumptions);
++    const spendLess = estimateFireAge(
++      { ...answers, monthlySpending: Math.max(1, spend - lessSpend), monthlySaving: answers.monthlySaving + lessSpend },
++      assumptions,
++    );
++    const both = estimateFireAge(
++      {
++        ...answers,
++        monthlySpending: Math.max(1, spend - lessSpend),
++        monthlySaving: answers.monthlySaving + lessSpend + extraSave,
++      },
++      assumptions,
++    );
++
++    return {
++      now,
++      items: [
++        { label: `Save $${extraSave.toLocaleString("en-US")} more a month`, age: saveMore.fireAge, status: saveMore.status },
++        {
++          label: `Spend $${lessSpend.toLocaleString("en-US")} less a month (and save it)`,
++          age: spendLess.fireAge,
++          status: spendLess.status,
++        },
++        { label: "Do both", age: both.fireAge, status: both.status },
++      ],
++    };
++  }, [answers, assumptions]);
++
++  return (
++    <div>
++      <p className="mb-3 text-sm text-slate">Small changes, real years.</p>
++      <ul className="space-y-2">
++        {rows.items.map((row) => {
++          const sooner =
++            rows.now !== null && row.age !== null ? Math.max(0, Math.round(rows.now - row.age)) : null;
++          return (
++            <li
++              key={row.label}
++              className="flex items-center justify-between gap-3 rounded-xl border border-paper-dim px-4 py-3"
++            >
++              <span className="text-sm text-ink">{row.label}</span>
++              <span className="shrink-0 text-right">
++                <span className="font-display text-2xl font-semibold text-moss">
++                  {row.status === "already-fi" ? "Now" : formatAgeCapped(row.age, MAX_SHOWN_AGE)}
++                </span>
++                {sooner !== null && sooner > 0 && (
++                  <span className="block text-xs text-slate">
++                    {sooner} {sooner === 1 ? "year" : "years"} sooner
++                  </span>
++                )}
++              </span>
++            </li>
++          );
++        })}
++      </ul>
++    </div>
++  );
++}
++
++/* ------------------------------------------------------------------ */
++/* Good & bad years                                                    */
++/* ------------------------------------------------------------------ */
++
++function MarketsPanel({ inputs, results }: ResultTabsProps) {
++  // Monte Carlo is the heaviest thing on the page, so it waits for typing to
++  // settle and uses a fixed seed: the same numbers give the same sentence.
++  const settled = useDebouncedValue(inputs, 400);
++  const [sim, setSim] = useState<ReturnType<typeof calculateMonteCarloSummary> | null>(null);
++  useEffect(() => {
++    setSim(calculateMonteCarloSummary(settled, 500, createSeededRandom(42)));
++  }, [settled]);
++
++  const baseAge = results.returnPaths.base.estimatedFireAge;
++  const crossing = results.timelineStatus === "on-track" && baseAge !== null && baseAge <= MAX_SHOWN_AGE ? baseAge : null;
++  const endAge = Math.min(MAX_SHOWN_AGE, crossing !== null ? Math.ceil(crossing) + 6 : MAX_SHOWN_AGE);
++
++  const data = useMemo(
++    () =>
++      results.combinedProjection
++        .filter((p, i) => p.age <= endAge && i % 6 === 0)
++        .map((p) => ({ age: p.age, band: [p.conservative, p.optimistic] as [number, number], base: p.base, goal: p.fireTarget })),
++    [results.combinedProjection, endAge],
++  );
++
++  const goalAtCrossing = useMemo(() => {
++    if (crossing === null) return null;
++    const point = results.combinedProjection.find((p) => p.age >= crossing);
++    return point ? point.fireTarget : null;
++  }, [results.combinedProjection, crossing]);
++
++  const lucky = sim?.p10FireAge ?? null;
++  const unlucky = sim?.p90FireAge ?? null;
++
++  return (
++    <div>
++      <p className="text-sm text-ink">
++        Markets go up and down. Expected:{" "}
++        <strong className="font-semibold">{formatAgeCapped(crossing, MAX_SHOWN_AGE)}</strong>. Good years:{" "}
++        <strong className="font-semibold text-moss">{formatAgeCapped(lucky, MAX_SHOWN_AGE)}</strong>. Bad years:{" "}
++        <strong className="font-semibold text-ember">{formatAgeCapped(unlucky, MAX_SHOWN_AGE)}</strong>.
++      </p>
++
++      <div
++        className="mt-4 h-48 w-full"
++        role="img"
++        aria-label={`Your savings grow toward your goal. Expected to cross it around age ${formatAgeCapped(crossing, MAX_SHOWN_AGE)}.`}
++      >
++        <ResponsiveContainer width="100%" height="100%">
++          <ComposedChart data={data} margin={{ top: 16, right: 16, bottom: 0, left: 8 }}>
++            <XAxis
++              dataKey="age"
++              type="number"
++              domain={["dataMin", "dataMax"]}
++              tickFormatter={(v) => Math.round(v).toString()}
++              tick={{ fontSize: 11, fill: "#5c6b7a" }}
++              tickLine={false}
++              axisLine={{ stroke: "#f0ebe0" }}
++            />
++            <YAxis hide domain={[0, "auto"]} />
++            <Area dataKey="band" stroke="none" fill="#aac3b6" fillOpacity={0.45} isAnimationActive={false} />
++            <Line dataKey="goal" stroke="#5c6b7a" strokeDasharray="5 5" strokeWidth={1.5} dot={false} isAnimationActive={false} />
++            <Line dataKey="base" stroke="#0f1b2d" strokeWidth={3} dot={false} isAnimationActive={false} />
++            {crossing !== null && goalAtCrossing !== null && (
++              <>
++                <ReferenceLine x={crossing} stroke="#e8784a" strokeDasharray="2 4" />
++                <ReferenceDot
++                  x={crossing}
++                  y={goalAtCrossing}
++                  r={6}
++                  fill="#e8784a"
++                  stroke="#fff"
++                  strokeWidth={2}
++                  label={{ value: `Free at ${Math.round(crossing)}`, position: "left", offset: 10, fontSize: 12, fontWeight: 600, fill: "#0f1b2d" }}
++                />
++              </>
++            )}
++          </ComposedChart>
++        </ResponsiveContainer>
++      </div>
++      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate">
++        <span className="flex items-center gap-1.5">
++          <span className="inline-block h-0.5 w-4 bg-ink" /> Your savings
++        </span>
++        <span className="flex items-center gap-1.5">
++          <span className="inline-block h-2.5 w-4 rounded-sm bg-moss-dim" /> Good to bad years
++        </span>
++        <span className="flex items-center gap-1.5">
++          <span className="inline-block w-4 border-t border-dashed border-slate" /> What you need
++        </span>
++      </div>
++    </div>
++  );
++}
++
++/* ------------------------------------------------------------------ */
++/* Fine-tune                                                           */
++/* ------------------------------------------------------------------ */
++
++function TunePanel({ assumptions, onAssumptionsChange, onShowAllMaths }: ResultTabsProps) {
++  const fields: { key: keyof QuickAssumptions; label: string; hint: string; fallback: number; min: number; max: number; step: number }[] = [
++    { key: "expectedReturnPct", label: "Yearly growth", hint: "Stock market average after fees", fallback: QUICK_DEFAULTS.expectedReturnPct, min: 0, max: 15, step: 0.5 },
++    { key: "inflationPct", label: "Price rises", hint: "How fast life gets pricier", fallback: QUICK_DEFAULTS.inflationPct, min: 0, max: 10, step: 0.5 },
++    { key: "safeWithdrawalRatePct", label: "Yearly spend rate", hint: "Share of savings you live on", fallback: QUICK_DEFAULTS.safeWithdrawalRatePct, min: 2, max: 8, step: 0.5 },
++  ];
++
++  return (
++    <div>
++      <p className="mb-4 text-sm text-slate">We guessed these. Change them if you know better.</p>
++      <div className="space-y-4">
++        {fields.map((f) => {
++          const value = assumptions[f.key] ?? f.fallback;
++          const id = `tune-${f.key}`;
++          return (
++            <div key={f.key}>
++              <label htmlFor={id} className="flex items-baseline justify-between text-sm font-medium text-ink">
++                <span>{f.label}</span>
++                <span className="font-mono-num text-ember">{value}%</span>
++              </label>
++              <input
++                id={id}
++                type="range"
++                min={f.min}
++                max={f.max}
++                step={f.step}
++                value={value}
++                onChange={(e) => onAssumptionsChange({ ...assumptions, [f.key]: Number(e.target.value) })}
++                className="mt-2 w-full accent-ember"
++              />
++              <p className="text-xs text-slate">{f.hint}</p>
++            </div>
++          );
++        })}
++      </div>
++      <div className="mt-5 flex items-center justify-between">
++        <button
++          type="button"
++          onClick={() => onAssumptionsChange({})}
++          className="text-xs text-slate underline decoration-slate/40 underline-offset-2 hover:text-ink"
++        >
++          Reset
++        </button>
++        <button
++          type="button"
++          onClick={onShowAllMaths}
++          className="text-sm font-medium text-slate underline decoration-slate/40 underline-offset-4 hover:text-ink"
++        >
++          Show all the maths →
++        </button>
++      </div>
++    </div>
++  );
++}
+diff --git a/src/index.css b/src/index.css
+index a7fe600..1afdcea 100644
+--- a/src/index.css
++++ b/src/index.css
+@@ -60,3 +60,30 @@
+     font-family: var(--font-mono);
+   }
+ }
++
++/* Light, friendly sliders: thin warm track, ember thumb. */
++input[type="range"] {
++  -webkit-appearance: none;
++  appearance: none;
++  height: 6px;
++  border-radius: 9999px;
++  background: var(--color-paper-dim);
++  cursor: pointer;
++}
++input[type="range"]::-webkit-slider-thumb {
++  -webkit-appearance: none;
++  width: 22px;
++  height: 22px;
++  border-radius: 9999px;
++  background: var(--color-ember);
++  border: 3px solid #fff;
++  box-shadow: 0 1px 3px rgb(15 27 45 / 0.25);
++}
++input[type="range"]::-moz-range-thumb {
++  width: 18px;
++  height: 18px;
++  border-radius: 9999px;
++  background: var(--color-ember);
++  border: 3px solid #fff;
++  box-shadow: 0 1px 3px rgb(15 27 45 / 0.25);
++}
+diff --git a/src/lib/__tests__/formatters.test.ts b/src/lib/__tests__/formatters.test.ts
+new file mode 100644
+index 0000000..ce36081
+--- /dev/null
++++ b/src/lib/__tests__/formatters.test.ts
+@@ -0,0 +1,19 @@
++import { describe, it, expect } from "vitest";
++import { formatAgeCapped, formatMoneyShort } from "../formatters";
++
++describe("formatAgeCapped", () => {
++  it("never shows an age past 90", () => {
++    expect(formatAgeCapped(103)).toBe("90+");
++    expect(formatAgeCapped(null)).toBe("90+");
++    expect(formatAgeCapped(72.4)).toBe("72");
++  });
++});
++
++describe("formatMoneyShort", () => {
++  it("keeps money short", () => {
++    expect(formatMoneyShort(20000)).toBe("$20k");
++    expect(formatMoneyShort(1200000)).toBe("$1.2M");
++    expect(formatMoneyShort(2000000)).toBe("$2M");
++    expect(formatMoneyShort(950)).toBe("$950");
++  });
++});
+diff --git a/src/lib/__tests__/quickEstimate.test.ts b/src/lib/__tests__/quickEstimate.test.ts
+index 24506cd..99fc396 100644
+--- a/src/lib/__tests__/quickEstimate.test.ts
++++ b/src/lib/__tests__/quickEstimate.test.ts
+@@ -75,3 +75,30 @@ describe("quickAnswersAreComplete", () => {
+     expect(quickAnswersAreComplete({ currentAge: 30, currentSavings: -1, monthlySaving: 0 })).toBe(false);
+   });
+ });
++
++describe("monthly spending and fine-tune assumptions", () => {
++  it("uses the visitor's own spending instead of the $48k guess", () => {
++    const inputs = quickAnswersToInputs({ currentAge: 30, currentSavings: 0, monthlySaving: 1000, monthlySpending: 3000 });
++    expect(inputs.annualExpenses).toBe(36000);
++  });
++
++  it("spending less means stopping sooner", () => {
++    const high = estimateFireAge({ currentAge: 30, currentSavings: 20000, monthlySaving: 1500, monthlySpending: 5000 });
++    const low = estimateFireAge({ currentAge: 30, currentSavings: 20000, monthlySaving: 1500, monthlySpending: 3000 });
++    expect(low.fireAge as number).toBeLessThan(high.fireAge as number);
++  });
++
++  it("applies fine-tune overrides and keeps defaults for the rest", () => {
++    const inputs = quickAnswersToInputs(
++      { currentAge: 30, currentSavings: 0, monthlySaving: 1000, monthlySpending: 3000 },
++      { expectedReturnPct: 5 },
++    );
++    expect(inputs.expectedReturnPct).toBe(5);
++    expect(inputs.inflationPct).toBe(QUICK_DEFAULTS.inflationPct);
++  });
++
++  it("treats zero or missing spending as not complete when given", () => {
++    expect(quickAnswersAreComplete({ currentAge: 30, currentSavings: 0, monthlySaving: 100, monthlySpending: 0 })).toBe(false);
++    expect(quickAnswersAreComplete({ currentAge: 30, currentSavings: 0, monthlySaving: 100, monthlySpending: NaN })).toBe(false);
++  });
++});
+diff --git a/src/lib/formatters.ts b/src/lib/formatters.ts
+index 27a1070..93fa4ce 100644
+--- a/src/lib/formatters.ts
++++ b/src/lib/formatters.ts
+@@ -58,3 +58,21 @@ export function formatPathFireAge(
+   if (status === "unreachable") return "Not reached";
+   return formatAge(estimatedFireAge);
+ }
++
++/**
++ * Formats an age for the simple view: a whole number, or "90+" when it is
++ * past a working lifetime (or never reached). Never prints 103.
++ */
++export function formatAgeCapped(value: number | null, cap = 90): string {
++  if (value === null || !isFinite(value)) return `${cap}+`;
++  const rounded = Math.round(value);
++  return rounded > cap ? `${cap}+` : rounded.toString();
++}
++
++/** Short money for the simple view: $20k, $1.2M. */
++export function formatMoneyShort(value: number): string {
++  if (!isFinite(value)) return "—";
++  if (Math.abs(value) >= 1_000_000) return `$${(value / 1_000_000).toFixed(value >= 10_000_000 ? 0 : 1).replace(/\.0$/, "")}M`;
++  if (Math.abs(value) >= 1_000) return `$${Math.round(value / 1_000)}k`;
++  return `$${Math.round(value)}`;
++}
+diff --git a/src/lib/quickEstimate.ts b/src/lib/quickEstimate.ts
+index 78d9679..47cd2aa 100644
+--- a/src/lib/quickEstimate.ts
++++ b/src/lib/quickEstimate.ts
+@@ -18,11 +18,24 @@ import type { FireInputs } from "../types/fire";
+ import { DEFAULT_INFLATION_PCT, DEFAULT_VOLATILITY_PCT } from "./scenarioStorage";
+ import { calculateFireResults } from "./fireCalculations";
+ 
+-/** The only three numbers the first screen collects. */
++/** The numbers the first screen collects. */
+ export interface QuickAnswers {
+   currentAge: number;
+   currentSavings: number;
+   monthlySaving: number;
++  /**
++   * What the visitor spends each month. Optional so older callers keep
++   * working; when missing we fall back to QUICK_DEFAULTS.annualExpenses.
++   * Asking for it matters: the stopping age depends on it more than anything.
++   */
++  monthlySpending?: number;
++}
++
++/** The "Fine-tune" tab's knobs. Anything left out uses QUICK_DEFAULTS. */
++export interface QuickAssumptions {
++  expectedReturnPct?: number;
++  inflationPct?: number;
++  safeWithdrawalRatePct?: number;
+ }
+ 
+ /**
+@@ -54,16 +67,20 @@ export const QUICK_DEFAULTS = {
+  * Turns three answers into a complete FireInputs the engine can run. Pure and
+  * deterministic — same three numbers in, same inputs out.
+  */
+-export function quickAnswersToInputs(answers: QuickAnswers): FireInputs {
++export function quickAnswersToInputs(answers: QuickAnswers, assumptions: QuickAssumptions = {}): FireInputs {
++  const annualExpenses =
++    typeof answers.monthlySpending === "number" && isFinite(answers.monthlySpending) && answers.monthlySpending > 0
++      ? answers.monthlySpending * 12
++      : QUICK_DEFAULTS.annualExpenses;
+   return {
+     currentAge: answers.currentAge,
+     targetFireAge: Math.max(QUICK_DEFAULTS.targetFireAge, answers.currentAge + 1),
+     currentAssets: answers.currentSavings,
+-    annualExpenses: QUICK_DEFAULTS.annualExpenses,
++    annualExpenses,
+     monthlyInvestment: answers.monthlySaving,
+-    expectedReturnPct: QUICK_DEFAULTS.expectedReturnPct,
+-    safeWithdrawalRatePct: QUICK_DEFAULTS.safeWithdrawalRatePct,
+-    inflationPct: QUICK_DEFAULTS.inflationPct,
++    expectedReturnPct: assumptions.expectedReturnPct ?? QUICK_DEFAULTS.expectedReturnPct,
++    safeWithdrawalRatePct: assumptions.safeWithdrawalRatePct ?? QUICK_DEFAULTS.safeWithdrawalRatePct,
++    inflationPct: assumptions.inflationPct ?? QUICK_DEFAULTS.inflationPct,
+     volatilityPct: QUICK_DEFAULTS.volatilityPct,
+   };
+ }
+@@ -81,8 +98,8 @@ export interface QuickEstimate {
+  * Runs the real pipeline on three answers and pulls out just the base-case
+  * FIRE age, rounded to a whole year for the headline.
+  */
+-export function estimateFireAge(answers: QuickAnswers): QuickEstimate {
+-  const inputs = quickAnswersToInputs(answers);
++export function estimateFireAge(answers: QuickAnswers, assumptions: QuickAssumptions = {}): QuickEstimate {
++  const inputs = quickAnswersToInputs(answers, assumptions);
+   const results = calculateFireResults(inputs);
+ 
+   return {
+@@ -108,6 +125,16 @@ export function quickAnswersAreComplete(answers: Partial<QuickAnswers>): answers
+     currentSavings >= 0 &&
+     typeof monthlySaving === "number" &&
+     isFinite(monthlySaving) &&
+-    monthlySaving >= 0
++    monthlySaving >= 0 &&
++    (answers.monthlySpending === undefined ||
++      (typeof answers.monthlySpending === "number" && isFinite(answers.monthlySpending) && answers.monthlySpending > 0))
+   );
+ }
++
++/** Ages past this read as "90+" so nobody is told they'll stop working at 103. */
++export const MAX_SHOWN_AGE = 90;
++
++/** True when an age is too far out to show as a number. */
++export function isPastWorkingLifetime(age: number | null): boolean {
++  return age === null || age > MAX_SHOWN_AGE;
++}

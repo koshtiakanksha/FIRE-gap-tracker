@@ -16,7 +16,7 @@
 import { track } from "@vercel/analytics";
 
 /** The only events this app reports. Intentionally a closed set. */
-export type AnalyticsEvent = "saw_result" | "shared";
+export type AnalyticsEvent = "saw_result" | "shared" | "feedback_love" | "feedback_confusing" | "feedback_idea";
 
 /**
  * Records one of the two allowed events. No properties are ever passed, by

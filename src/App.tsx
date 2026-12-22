@@ -1,37 +1,40 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Analytics } from "@vercel/analytics/react";
 import QuickStart from "./components/QuickStart";
-import Dashboard from "./components/Dashboard";
+import PlanPage from "./components/PlanPage";
 import type { FireInputs } from "./types/fire";
 import { quickAnswersToInputs } from "./lib/quickEstimate";
-import { loadInputsFromLocalStorage } from "./lib/scenarioStorage";
+import { loadInputsFromLocalStorage, saveInputsToLocalStorage } from "./lib/scenarioStorage";
+import { loadHousehold, saveHousehold, type Household } from "./lib/household";
 import { trackEvent } from "./lib/analytics";
 
-type View = "quick" | "dashboard";
+type View = "quick" | "plan";
 
 /**
- * Top-level view router.
+ * Two views sharing one set of numbers:
+ * - QuickStart: four questions, one big age.
+ * - PlanPage: the whole picture in four steps.
  *
- * A new visitor always lands on QuickStart: three questions, one big answer.
- * "See the full breakdown" promotes their three answers into the complete
- * Dashboard (every chart, range, and assumption), carrying the exact inputs
- * forward so the detailed numbers match the headline they just saw.
- *
- * Inputs are lifted here so both views share one source of truth — edits in
- * the dashboard persist if the visitor steps back to the first screen and
- * returns.
+ * Numbers are saved on this device (localStorage) as they change, so a
+ * visitor who comes back later picks up where they left off.
  */
 function App() {
-  // Start the dashboard-side inputs from anything previously saved, but never
-  // auto-skip the first screen: the headline answer is the whole point of the
-  // link, and it should always be the visitor's own.
   const [inputs, setInputs] = useState<FireInputs | null>(() => loadInputsFromLocalStorage());
+  const [household, setHousehold] = useState<Household>(() => loadHousehold());
   const [view, setView] = useState<View>("quick");
 
-  function handleSeeFullBreakdown(nextInputs: FireInputs) {
-    setInputs(nextInputs);
-    setView("dashboard");
-  }
+  useEffect(() => {
+    if (inputs) saveInputsToLocalStorage(inputs);
+  }, [inputs]);
+
+  useEffect(() => {
+    saveHousehold(household);
+  }, [household]);
+
+  // Each view starts at the top.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [view]);
 
   const handleResultShown = useCallback(() => {
     trackEvent("saw_result");
@@ -40,11 +43,23 @@ function App() {
   return (
     <div className="min-h-screen bg-paper">
       {view === "quick" ? (
-        <QuickStart onSeeFullBreakdown={handleSeeFullBreakdown} onResultShown={handleResultShown} />
-      ) : (
-        <Dashboard
-          inputs={inputs ?? quickAnswersToInputs({ currentAge: 30, currentSavings: 25000, monthlySaving: 1000 })}
+        <QuickStart
+          initialInputs={inputs}
           onInputsChange={setInputs}
+          household={household}
+          onHouseholdChange={setHousehold}
+          onSeeFullBreakdown={(next) => {
+            setInputs(next);
+            setView("plan");
+          }}
+          onResultShown={handleResultShown}
+        />
+      ) : (
+        <PlanPage
+          inputs={inputs ?? quickAnswersToInputs({ currentAge: 30, currentSavings: 25000, monthlySaving: 1000, monthlySpending: 4000 })}
+          onInputsChange={setInputs}
+          household={household}
+          onHouseholdChange={setHousehold}
           onBack={() => setView("quick")}
         />
       )}

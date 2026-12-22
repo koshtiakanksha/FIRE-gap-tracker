@@ -4,6 +4,8 @@ import { trackEvent } from "../lib/analytics";
 
 interface ShareButtonProps {
   fireAge: number;
+  /** "We can stop working at…" for couples. */
+  together?: boolean;
 }
 
 /**
@@ -11,11 +13,11 @@ interface ShareButtonProps {
  * the age — never a dollar amount — via the native share sheet, falling back
  * to copying the text. Reports a "shared" analytics event (no personal data).
  */
-export default function ShareButton({ fireAge }: ShareButtonProps) {
+export default function ShareButton({ fireAge, together = false }: ShareButtonProps) {
   const [confirmation, setConfirmation] = useState<string | null>(null);
 
   async function handleShare() {
-    const outcome = await shareFireAge(fireAge);
+    const outcome = await shareFireAge(fireAge, together);
     if (outcome === "shared") {
       trackEvent("shared");
       setConfirmation("Shared");

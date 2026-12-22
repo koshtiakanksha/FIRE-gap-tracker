@@ -18,11 +18,24 @@ import type { FireInputs } from "../types/fire";
 import { DEFAULT_INFLATION_PCT, DEFAULT_VOLATILITY_PCT } from "./scenarioStorage";
 import { calculateFireResults } from "./fireCalculations";
 
-/** The only three numbers the first screen collects. */
+/** The numbers the first screen collects. */
 export interface QuickAnswers {
   currentAge: number;
   currentSavings: number;
   monthlySaving: number;
+  /**
+   * What the visitor spends each month. Optional so older callers keep
+   * working; when missing we fall back to QUICK_DEFAULTS.annualExpenses.
+   * Asking for it matters: the stopping age depends on it more than anything.
+   */
+  monthlySpending?: number;
+}
+
+/** The "Fine-tune" tab's knobs. Anything left out uses QUICK_DEFAULTS. */
+export interface QuickAssumptions {
+  expectedReturnPct?: number;
+  inflationPct?: number;
+  safeWithdrawalRatePct?: number;
 }
 
 /**
@@ -54,16 +67,20 @@ export const QUICK_DEFAULTS = {
  * Turns three answers into a complete FireInputs the engine can run. Pure and
  * deterministic — same three numbers in, same inputs out.
  */
-export function quickAnswersToInputs(answers: QuickAnswers): FireInputs {
+export function quickAnswersToInputs(answers: QuickAnswers, assumptions: QuickAssumptions = {}): FireInputs {
+  const annualExpenses =
+    typeof answers.monthlySpending === "number" && isFinite(answers.monthlySpending) && answers.monthlySpending > 0
+      ? answers.monthlySpending * 12
+      : QUICK_DEFAULTS.annualExpenses;
   return {
     currentAge: answers.currentAge,
     targetFireAge: Math.max(QUICK_DEFAULTS.targetFireAge, answers.currentAge + 1),
     currentAssets: answers.currentSavings,
-    annualExpenses: QUICK_DEFAULTS.annualExpenses,
+    annualExpenses,
     monthlyInvestment: answers.monthlySaving,
-    expectedReturnPct: QUICK_DEFAULTS.expectedReturnPct,
-    safeWithdrawalRatePct: QUICK_DEFAULTS.safeWithdrawalRatePct,
-    inflationPct: QUICK_DEFAULTS.inflationPct,
+    expectedReturnPct: assumptions.expectedReturnPct ?? QUICK_DEFAULTS.expectedReturnPct,
+    safeWithdrawalRatePct: assumptions.safeWithdrawalRatePct ?? QUICK_DEFAULTS.safeWithdrawalRatePct,
+    inflationPct: assumptions.inflationPct ?? QUICK_DEFAULTS.inflationPct,
     volatilityPct: QUICK_DEFAULTS.volatilityPct,
   };
 }
@@ -81,8 +98,8 @@ export interface QuickEstimate {
  * Runs the real pipeline on three answers and pulls out just the base-case
  * FIRE age, rounded to a whole year for the headline.
  */
-export function estimateFireAge(answers: QuickAnswers): QuickEstimate {
-  const inputs = quickAnswersToInputs(answers);
+export function estimateFireAge(answers: QuickAnswers, assumptions: QuickAssumptions = {}): QuickEstimate {
+  const inputs = quickAnswersToInputs(answers, assumptions);
   const results = calculateFireResults(inputs);
 
   return {
@@ -108,6 +125,16 @@ export function quickAnswersAreComplete(answers: Partial<QuickAnswers>): answers
     currentSavings >= 0 &&
     typeof monthlySaving === "number" &&
     isFinite(monthlySaving) &&
-    monthlySaving >= 0
+    monthlySaving >= 0 &&
+    (answers.monthlySpending === undefined ||
+      (typeof answers.monthlySpending === "number" && isFinite(answers.monthlySpending) && answers.monthlySpending > 0))
   );
+}
+
+/** Ages past this read as "90+" so nobody is told they'll stop working at 103. */
+export const MAX_SHOWN_AGE = 90;
+
+/** True when an age is too far out to show as a number. */
+export function isPastWorkingLifetime(age: number | null): boolean {
+  return age === null || age > MAX_SHOWN_AGE;
 }

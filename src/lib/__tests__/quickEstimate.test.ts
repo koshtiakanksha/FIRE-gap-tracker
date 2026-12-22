@@ -75,3 +75,30 @@ describe("quickAnswersAreComplete", () => {
     expect(quickAnswersAreComplete({ currentAge: 30, currentSavings: -1, monthlySaving: 0 })).toBe(false);
   });
 });
+
+describe("monthly spending and fine-tune assumptions", () => {
+  it("uses the visitor's own spending instead of the $48k guess", () => {
+    const inputs = quickAnswersToInputs({ currentAge: 30, currentSavings: 0, monthlySaving: 1000, monthlySpending: 3000 });
+    expect(inputs.annualExpenses).toBe(36000);
+  });
+
+  it("spending less means stopping sooner", () => {
+    const high = estimateFireAge({ currentAge: 30, currentSavings: 20000, monthlySaving: 1500, monthlySpending: 5000 });
+    const low = estimateFireAge({ currentAge: 30, currentSavings: 20000, monthlySaving: 1500, monthlySpending: 3000 });
+    expect(low.fireAge as number).toBeLessThan(high.fireAge as number);
+  });
+
+  it("applies fine-tune overrides and keeps defaults for the rest", () => {
+    const inputs = quickAnswersToInputs(
+      { currentAge: 30, currentSavings: 0, monthlySaving: 1000, monthlySpending: 3000 },
+      { expectedReturnPct: 5 },
+    );
+    expect(inputs.expectedReturnPct).toBe(5);
+    expect(inputs.inflationPct).toBe(QUICK_DEFAULTS.inflationPct);
+  });
+
+  it("treats zero or missing spending as not complete when given", () => {
+    expect(quickAnswersAreComplete({ currentAge: 30, currentSavings: 0, monthlySaving: 100, monthlySpending: 0 })).toBe(false);
+    expect(quickAnswersAreComplete({ currentAge: 30, currentSavings: 0, monthlySaving: 100, monthlySpending: NaN })).toBe(false);
+  });
+});

@@ -58,3 +58,21 @@ export function formatPathFireAge(
   if (status === "unreachable") return "Not reached";
   return formatAge(estimatedFireAge);
 }
+
+/**
+ * Formats an age for the simple view: a whole number, or "90+" when it is
+ * past a working lifetime (or never reached). Never prints 103.
+ */
+export function formatAgeCapped(value: number | null, cap = 90): string {
+  if (value === null || !isFinite(value)) return `${cap}+`;
+  const rounded = Math.round(value);
+  return rounded > cap ? `${cap}+` : rounded.toString();
+}
+
+/** Short money for the simple view: $20k, $1.2M. */
+export function formatMoneyShort(value: number): string {
+  if (!isFinite(value)) return "—";
+  if (Math.abs(value) >= 1_000_000) return `$${(value / 1_000_000).toFixed(value >= 10_000_000 ? 0 : 1).replace(/\.0$/, "")}M`;
+  if (Math.abs(value) >= 1_000) return `$${Math.round(value / 1_000)}k`;
+  return `$${Math.round(value)}`;
+}

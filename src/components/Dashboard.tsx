@@ -219,10 +219,10 @@ function DashboardHeader({ onBack }: { onBack: () => void }) {
           onClick={onBack}
           className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-paper/60 transition-colors hover:text-paper"
         >
-          ← Back to the one-answer view
+          ← Back
         </button>
         <p className="font-mono-num text-xs uppercase tracking-[0.2em] text-gold">Financial independence dashboard</p>
-        <h1 className="mt-2 font-display text-3xl font-semibold text-paper sm:text-4xl">The full breakdown</h1>
+        <h1 className="mt-2 font-display text-3xl font-semibold text-paper sm:text-4xl">All the maths</h1>
         <p className="mt-2 text-base text-paper/70">
           Every chart, range, and assumption behind your number. Adjust any input to see it move.
         </p>

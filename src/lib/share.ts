@@ -13,13 +13,13 @@
 const SITE_URL = "https://fire-gap-tracker.vercel.app/";
 
 /** The share text for an on-track result. Age only — never a dollar figure. */
-export function buildShareText(fireAge: number): string {
-  return `I can stop working at ${fireAge}. When can you?`;
+export function buildShareText(fireAge: number, together = false): string {
+  return together ? `We can stop working at ${fireAge}. When can you?` : `I can stop working at ${fireAge}. When can you?`;
 }
 
 /** Full message including the link, used for clipboard and non-URL-aware targets. */
-export function buildShareMessage(fireAge: number): string {
-  return `${buildShareText(fireAge)} ${SITE_URL}`;
+export function buildShareMessage(fireAge: number, together = false): string {
+  return `${buildShareText(fireAge, together)} ${SITE_URL}`;
 }
 
 export type ShareOutcome = "shared" | "copied" | "failed";
@@ -29,9 +29,9 @@ export type ShareOutcome = "shared" | "copied" | "failed";
  * happened so the UI can show the right confirmation ("Shared" vs "Link
  * copied"). Never throws.
  */
-export async function shareFireAge(fireAge: number): Promise<ShareOutcome> {
-  const text = buildShareText(fireAge);
-  const message = buildShareMessage(fireAge);
+export async function shareFireAge(fireAge: number, together = false): Promise<ShareOutcome> {
+  const text = buildShareText(fireAge, together);
+  const message = buildShareMessage(fireAge, together);
 
   // Native share sheet (mobile, some desktop browsers).
   if (typeof navigator !== "undefined" && typeof navigator.share === "function") {

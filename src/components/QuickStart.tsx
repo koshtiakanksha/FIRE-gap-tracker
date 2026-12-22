@@ -1,12 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
 import ShareButton from "./ShareButton";
+import ResultTabs from "./ResultTabs";
+import FeedbackBox from "./FeedbackBox";
+import Logo, { LogoMark } from "./Logo";
+import { HouseholdToggle } from "./EditPanel";
+import { stopPhrase, type Household } from "../lib/household";
 import {
   estimateFireAge,
+  isPastWorkingLifetime,
   quickAnswersAreComplete,
   type QuickAnswers,
+  type QuickAssumptions,
 } from "../lib/quickEstimate";
+import { calculateFireResults } from "../lib/fireCalculations";
 import type { FireInputs } from "../types/fire";
-import { formatAge } from "../lib/formatters";
 
 interface QuickStartProps {
   /**
@@ -17,6 +24,12 @@ interface QuickStartProps {
   onSeeFullBreakdown: (inputs: FireInputs) => void;
   /** Fires the first time a visitor sees a real age (for analytics). */
   onResultShown: () => void;
+  /** Saved numbers from an earlier visit, used to fill the boxes. */
+  initialInputs?: FireInputs | null;
+  /** Called whenever the answer's inputs change, so they can be saved. */
+  onInputsChange?: (inputs: FireInputs) => void;
+  household: Household;
+  onHouseholdChange: (next: Household) => void;
 }
 
 /**
@@ -30,32 +43,66 @@ interface QuickStartProps {
  * Mobile-first: on a phone the three questions and the answer are sized to sit
  * on one screen, stacked; the slider and share button follow just below.
  */
-export default function QuickStart({ onSeeFullBreakdown, onResultShown }: QuickStartProps) {
-  const [age, setAge] = useState("");
-  const [savings, setSavings] = useState("");
-  const [monthly, setMonthly] = useState("");
+export default function QuickStart({
+  onSeeFullBreakdown,
+  onResultShown,
+  initialInputs,
+  onInputsChange,
+  household,
+  onHouseholdChange,
+}: QuickStartProps) {
+  const us = household === "us";
+  const [age, setAge] = useState(initialInputs ? String(initialInputs.currentAge) : "");
+  const [savings, setSavings] = useState(initialInputs ? String(initialInputs.currentAssets) : "");
+  const [monthly, setMonthly] = useState(initialInputs ? String(initialInputs.monthlyInvestment) : "");
+  const [spending, setSpending] = useState(initialInputs ? String(Math.round(initialInputs.annualExpenses / 12)) : "");
   /** Extra monthly saving from the "Save more" slider, added on top of the box. */
   const [extraMonthly, setExtraMonthly] = useState(0);
+  /** Fine-tune tab overrides (growth, inflation, spend rate). Empty = defaults. */
+  const [assumptions, setAssumptions] = useState<QuickAssumptions>(() =>
+    initialInputs
+      ? {
+          expectedReturnPct: initialInputs.expectedReturnPct,
+          inflationPct: initialInputs.inflationPct,
+          safeWithdrawalRatePct: initialInputs.safeWithdrawalRatePct,
+        }
+      : {},
+  );
   const [hasShownResult, setHasShownResult] = useState(false);
 
-  const answers: Partial<QuickAnswers> = {
-    currentAge: parseNumber(age),
-    currentSavings: parseNumber(savings),
-    monthlySaving: addFinite(parseNumber(monthly), extraMonthly),
-  };
+  const currentAge = parseNumber(age);
+  const currentSavings = parseNumber(savings);
+  const monthlySaving = addFinite(parseNumber(monthly), extraMonthly);
+  const monthlySpending = parseNumber(spending);
 
-  const currentAge = answers.currentAge;
-  const currentSavings = answers.currentSavings;
-  const monthlySaving = answers.monthlySaving;
+  const answers = useMemo<QuickAnswers | null>(() => {
+    const candidate = { currentAge, currentSavings, monthlySaving, monthlySpending };
+    return quickAnswersAreComplete(candidate) ? candidate : null;
+  }, [currentAge, currentSavings, monthlySaving, monthlySpending]);
 
   const estimate = useMemo(() => {
-    if (!quickAnswersAreComplete({ currentAge, currentSavings, monthlySaving })) return null;
-    return estimateFireAge({ currentAge, currentSavings, monthlySaving } as QuickAnswers);
-  }, [currentAge, currentSavings, monthlySaving]);
+    if (!answers) return null;
+    const e = estimateFireAge(answers, assumptions);
+    // Keep a goal age and market setting chosen on the plan page.
+    if (initialInputs) {
+      e.inputs = {
+        ...e.inputs,
+        targetFireAge: Math.max(initialInputs.targetFireAge, answers.currentAge + 1),
+        volatilityPct: initialInputs.volatilityPct,
+      };
+    }
+    return e;
+    // initialInputs is only a starting point; changes to it come from this screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answers, assumptions]);
+
+  useEffect(() => {
+    if (estimate && extraMonthly === 0) onInputsChange?.(estimate.inputs);
+  }, [estimate, extraMonthly, onInputsChange]);
+  const results = useMemo(() => (estimate ? calculateFireResults(estimate.inputs) : null), [estimate]);
 
   // Count "saw my result" exactly once, the first time a real age appears.
-  // No numbers are sent — see lib/analytics.ts. Done in an effect, not during
-  // render, so the state update and analytics call stay out of the render path.
+  // No numbers are sent — see lib/analytics.ts.
   const hasOnTrackResult = Boolean(estimate && estimate.status === "on-track" && estimate.fireAge !== null);
   useEffect(() => {
     if (hasOnTrackResult && !hasShownResult) {
@@ -64,135 +111,159 @@ export default function QuickStart({ onSeeFullBreakdown, onResultShown }: QuickS
     }
   }, [hasOnTrackResult, hasShownResult, onResultShown]);
 
+  const shareableAge =
+    estimate && estimate.status === "on-track" && !isPastWorkingLifetime(estimate.fireAge) ? estimate.fireAge : null;
+
   return (
-    <div className="mx-auto flex min-h-[100svh] max-w-xl flex-col justify-center px-5 py-8 sm:py-12">
-      {/* Privacy + no sign-up, right at the top. */}
-      <p className="mb-6 text-center text-xs font-medium text-slate">
-        Nothing leaves your browser. No sign-up.
-      </p>
-
-      <div className="text-center">
-        <span className="inline-block rounded-full bg-ink/5 px-2.5 py-1 font-mono-num text-[11px] font-semibold uppercase tracking-[0.15em] text-slate">
-          FIRE
-        </span>
-        <h1 className="mt-3 font-display text-3xl font-semibold leading-tight text-ink sm:text-4xl">
-          When can I stop working?
-        </h1>
-      </div>
-
-      {/* Three questions. */}
-      <div className="mt-7 space-y-4">
-        <QuickField
-          id="q-age"
-          label="How old are you?"
-          value={age}
-          onChange={setAge}
-          suffix="years"
-          placeholder="30"
-        />
-        <QuickField
-          id="q-savings"
-          label="How much have you saved so far?"
-          value={savings}
-          onChange={setSavings}
-          prefix="$"
-          placeholder="25,000"
-        />
-        <QuickField
-          id="q-monthly"
-          label="How much do you save each month?"
-          value={monthly}
-          onChange={setMonthly}
-          prefix="$"
-          placeholder="1,000"
-        />
-      </div>
-
-      {/* The one big answer. */}
-      <div className="mt-8" aria-live="polite">
-        {estimate ? (
-          <Answer estimate={estimate} />
-        ) : (
-          <p className="text-center text-sm text-slate">
-            Fill in the three boxes above to see the age you could stop working.
-          </p>
-        )}
-      </div>
-
-      {/* Slider: "Save $___ more a month" moves the age as you drag. */}
-      {estimate && (
-        <SaveMoreSlider
-          extraMonthly={extraMonthly}
-          onChange={setExtraMonthly}
-        />
-      )}
-
-      {/* Share + full breakdown. */}
-      {estimate && estimate.status === "on-track" && estimate.fireAge !== null && (
-        <div className="mt-8 flex flex-col items-center gap-4">
-          <ShareButton fireAge={estimate.fireAge} />
-          <button
-            type="button"
-            onClick={() => onSeeFullBreakdown(estimate.inputs)}
-            className="text-sm font-medium text-slate underline decoration-slate/40 underline-offset-4 transition-colors hover:text-ink"
-          >
-            See the full breakdown →
-          </button>
-        </div>
-      )}
-
-      {/* Even when we can't name an age, let people open the detailed view. */}
-      {estimate && estimate.status !== "on-track" && (
-        <div className="mt-8 flex justify-center">
-          <button
-            type="button"
-            onClick={() => onSeeFullBreakdown(estimate.inputs)}
-            className="text-sm font-medium text-slate underline decoration-slate/40 underline-offset-4 transition-colors hover:text-ink"
-          >
-            See the full breakdown →
-          </button>
-        </div>
-      )}
-
-      <p className="mt-10 text-center text-xs text-slate/80">
-        Made by{" "}
+    <div className="min-h-[100svh]">
+      {/* Top bar: logo + who made it. */}
+      <header className="mx-auto flex max-w-5xl items-center justify-between px-5 py-5">
+        <Logo />
         <a
-          href="https://x.com/akankshaIRL"
+          href="https://akankshakoshti.com"
           target="_blank"
           rel="noopener noreferrer"
-          className="font-medium text-slate underline decoration-slate/40 underline-offset-2 hover:text-ink"
+          className="text-xs font-medium text-slate hover:text-ink"
         >
-          @akankshaIRL
+          by Akanksha Koshti
         </a>
-        . Educational planning only, not financial advice.
-      </p>
+      </header>
+
+      <main className="mx-auto max-w-5xl px-5 pb-12">
+        {/* Hero: what FIRE is, in three lines. */}
+        <section className="pt-4 pb-8 text-center sm:pt-8 sm:pb-10">
+          <h1 className="font-display text-6xl font-bold leading-none tracking-tight text-ink sm:text-7xl">
+            FIRE<span className="text-ember">.</span>
+          </h1>
+          <p className="mt-3 text-xs font-semibold uppercase tracking-[0.25em] text-ember sm:text-sm">
+            Financial Independence, Retire Early
+          </p>
+          <p className="mx-auto mt-4 max-w-md text-base text-slate sm:text-lg">
+            The day your savings can pay your bills, so work becomes a choice. Find out when that is for you.
+          </p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2 text-xs font-medium text-slate">
+            <span className="rounded-full bg-white px-3 py-1 shadow-sm">4 questions</span>
+            <span className="rounded-full bg-white px-3 py-1 shadow-sm">30 seconds</span>
+            <span className="rounded-full bg-white px-3 py-1 shadow-sm">No sign-up</span>
+          </div>
+        </section>
+
+        {/* Questions on the left, answer on the right (stacked on phones). */}
+        <section className="grid gap-4 md:grid-cols-2">
+          <div className="rounded-2xl border border-paper-dim bg-white p-5 shadow-sm sm:p-6">
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-ink">Your numbers</p>
+              <HouseholdToggle value={household} onChange={onHouseholdChange} />
+            </div>
+            <div className="space-y-3">
+              <QuickField id="q-age" label={us ? "Your age (the older of you)" : "Your age"} value={age} onChange={setAge} suffix="yrs" placeholder="30" />
+              <QuickField id="q-savings" label={us ? "Saved so far, together" : "Saved so far"} value={savings} onChange={setSavings} prefix="$" placeholder="25000" />
+              <QuickField id="q-monthly" label={us ? "You both save each month" : "You save each month"} value={monthly} onChange={setMonthly} prefix="$" placeholder="1000" />
+              <QuickField id="q-spend" label={us ? "You both spend each month" : "You spend each month"} value={spending} onChange={setSpending} prefix="$" placeholder="4000" />
+            </div>
+            <p className="mt-4 text-xs text-slate">Your numbers never leave your browser.</p>
+          </div>
+
+          <div
+            className="flex flex-col justify-center rounded-2xl bg-ink p-6 text-paper shadow-sm sm:p-8"
+            aria-live="polite"
+          >
+            {estimate && answers ? (
+              <>
+                <Answer estimate={estimate} currentAge={answers.currentAge} household={household} />
+                {estimate.status !== "already-fi" && (
+                  <SaveMoreSlider extraMonthly={extraMonthly} onChange={setExtraMonthly} />
+                )}
+                {shareableAge !== null && (
+                  <div className="mt-5 flex justify-center">
+                    <ShareButton fireAge={shareableAge} together={us} />
+                  </div>
+                )}
+              </>
+            ) : (
+              <EmptyAnswer />
+            )}
+          </div>
+        </section>
+
+        {estimate && answers && results && (
+          <div className="mx-auto max-w-2xl">
+            <ResultTabs
+              answers={answers}
+              assumptions={assumptions}
+              onAssumptionsChange={setAssumptions}
+              inputs={estimate.inputs}
+              results={results}
+              onShowAllMaths={() => onSeeFullBreakdown(estimate.inputs)}
+            />
+            <div className="mt-6 flex justify-center">
+              <button
+                type="button"
+                onClick={() => onSeeFullBreakdown(estimate.inputs)}
+                className="rounded-full border border-ink px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-ink hover:text-paper"
+              >
+                See your full plan →
+              </button>
+            </div>
+            <FeedbackBox page="start" className="mt-10" />
+          </div>
+        )}
+
+        <p className="mt-12 text-center text-xs text-slate/80">Educational planning only, not financial advice.</p>
+      </main>
     </div>
   );
 }
 
-function Answer({ estimate }: { estimate: ReturnType<typeof estimateFireAge> }) {
+/** What the answer card shows before all four boxes are filled. */
+function EmptyAnswer() {
+  return (
+    <div className="py-6 text-center">
+      <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-paper/10">
+        <LogoMark size={36} />
+      </div>
+      <p className="font-display text-2xl font-semibold">Your age shows up here</p>
+      <p className="mt-2 text-sm text-paper/70">Fill in the four boxes. It updates as you type.</p>
+    </div>
+  );
+}
+
+function Answer({
+  estimate,
+  currentAge,
+  household,
+}: {
+  estimate: ReturnType<typeof estimateFireAge>;
+  currentAge: number;
+  household: Household;
+}) {
   if (estimate.status === "already-fi") {
     return (
-      <p className="text-center font-display text-2xl font-semibold leading-tight text-moss sm:text-3xl">
-        You could stop working today.
-      </p>
+      <div className="text-center">
+        <p className="font-display text-4xl font-semibold text-moss-dim">{household === "us" ? "You're both already there." : "You're already there."}</p>
+        <p className="mt-2 text-sm text-paper/70">Your savings could cover your spending today.</p>
+      </div>
     );
   }
 
-  if (estimate.status === "unreachable" || estimate.fireAge === null) {
+  if (estimate.status === "unreachable" || isPastWorkingLifetime(estimate.fireAge)) {
     return (
-      <p className="text-center text-base text-slate">
-        At this savings rate, the numbers don't reach a stopping point within a lifetime. Try the slider below, or open
-        the full breakdown to adjust the assumptions.
-      </p>
+      <div className="text-center">
+        <p className="font-display text-3xl font-semibold leading-tight">Not before 90 at this pace.</p>
+        <p className="mt-2 text-sm text-paper/70">Drag the slider. A little more each month changes this fast.</p>
+      </div>
     );
   }
 
+  const years = Math.max(0, Math.round((estimate.fireAge as number) - currentAge));
   return (
-    <p className="text-center font-display text-3xl font-semibold leading-tight text-ink sm:text-5xl">
-      You could stop working at{" "}
-      <span className="text-ember">{formatAge(estimate.fireAge)}</span>.
-    </p>
+    <div className="text-center">
+      <p className="text-sm font-medium text-paper/70">{stopPhrase(household)}</p>
+      <p className="font-display text-8xl font-bold leading-none text-ember">{estimate.fireAge}</p>
+      <p className="mt-2 text-sm text-paper/70">
+        in {years} {years === 1 ? "year" : "years"}
+      </p>
+    </div>
   );
 }
 
@@ -207,17 +278,17 @@ function SaveMoreSlider({
   onChange: (value: number) => void;
 }) {
   return (
-    <div className="mt-8 rounded-xl border border-paper-dim bg-white/60 p-4">
-      <label htmlFor="save-more" className="flex items-baseline justify-between text-sm font-medium text-ink">
+    <div className="mt-6 rounded-xl bg-paper/5 p-4">
+      <label htmlFor="save-more" className="flex items-baseline justify-between text-sm font-medium text-paper">
         <span>
-          Save{" "}
-          <span className="font-mono-num text-ember">${extraMonthly.toLocaleString("en-US")}</span> more a month
+          What if you saved{" "}
+          <span className="font-mono-num text-ember">+${extraMonthly.toLocaleString("en-US")}</span> more a month?
         </span>
         {extraMonthly > 0 && (
           <button
             type="button"
             onClick={() => onChange(0)}
-            className="text-xs font-normal text-slate underline decoration-slate/40 underline-offset-2 hover:text-ink"
+            className="text-xs font-normal text-paper/60 underline underline-offset-2 hover:text-paper"
           >
             reset
           </button>
@@ -233,7 +304,7 @@ function SaveMoreSlider({
         onChange={(e) => onChange(Number(e.target.value))}
         className="mt-3 w-full accent-ember"
       />
-      <p className="mt-1 text-xs text-slate">Drag to see how saving more moves the age.</p>
+      <p className="mt-1 text-xs text-paper/60">Drag it and watch your age move.</p>
     </div>
   );
 }
@@ -273,7 +344,7 @@ function QuickField({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className={`w-full rounded-xl border border-paper-dim bg-white py-3.5 font-mono-num text-lg text-ink shadow-sm transition-colors hover:border-slate/40 focus-visible:outline-none ${
+          className={`w-full rounded-xl border border-paper-dim bg-white py-3 font-mono-num text-base text-ink shadow-sm transition-colors hover:border-slate/40 focus-visible:outline-none ${
             prefix ? "pl-8" : "px-4"
           } ${suffix ? "pr-16" : "pr-4"}`}
         />
