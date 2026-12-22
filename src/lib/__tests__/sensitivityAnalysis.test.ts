@@ -32,9 +32,25 @@ describe("calculateSensitivityAnalysis — basic shape", () => {
     expect(analysis.biggestLever?.yearsImprovement).toBeGreaterThan(0);
   });
 
-  it("ranks the biggest lever first in leverResults", () => {
+  it("ranks every lever by impact, biggest first", () => {
     const analysis = calculateSensitivityAnalysis(baseInputs);
-    expect(analysis.leverResults[0].id).toBe(analysis.biggestLever?.id);
+    const improvements = analysis.leverResults
+      .map((r) => r.yearsImprovement)
+      .filter((v): v is number => v !== null);
+    const sorted = [...improvements].sort((a, b) => b - a);
+    expect(improvements).toEqual(sorted);
+  });
+
+  it("only ever recommends a lever a person can actually choose (save more, spend less, work longer)", () => {
+    const analysis = calculateSensitivityAnalysis(baseInputs);
+    expect(analysis.biggestLever).not.toBeNull();
+    expect(["invest-more-10pct", "spend-less-10pct", "later-target-age"]).toContain(analysis.biggestLever?.id);
+  });
+
+  it("never recommends 'earn more return' even when it ranks first by raw impact", () => {
+    const analysis = calculateSensitivityAnalysis(baseInputs);
+    expect(analysis.biggestLever?.id).not.toBe("higher-return-1pt");
+    expect(analysis.biggestLever?.id).not.toBe("lower-swr-half-pt");
   });
 });
 

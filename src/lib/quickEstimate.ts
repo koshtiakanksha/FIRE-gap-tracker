@@ -17,6 +17,7 @@
 import type { FireInputs } from "../types/fire";
 import { DEFAULT_INFLATION_PCT, DEFAULT_VOLATILITY_PCT } from "./scenarioStorage";
 import { calculateFireResults } from "./fireCalculations";
+import { MAX_WORKING_AGE } from "./formatters";
 
 /** The only three numbers the first screen collects. */
 export interface QuickAnswers {
@@ -85,12 +86,21 @@ export function estimateFireAge(answers: QuickAnswers): QuickEstimate {
   const inputs = quickAnswersToInputs(answers);
   const results = calculateFireResults(inputs);
 
+  const rawAge =
+    results.timelineStatus === "on-track" && results.estimatedFireAge !== null
+      ? Math.round(results.estimatedFireAge)
+      : null;
+
+  // An age past a working lifetime isn't a real answer — the search can find
+  // a crossing at 111, but we never put that in front of a visitor. Treat it
+  // as "unreachable" so the headline says so plainly instead of naming 111.
+  if (rawAge !== null && rawAge > MAX_WORKING_AGE) {
+    return { status: "unreachable", fireAge: null, inputs };
+  }
+
   return {
     status: results.timelineStatus,
-    fireAge:
-      results.timelineStatus === "on-track" && results.estimatedFireAge !== null
-        ? Math.round(results.estimatedFireAge)
-        : null,
+    fireAge: rawAge,
     inputs,
   };
 }

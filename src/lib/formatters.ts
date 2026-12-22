@@ -30,18 +30,45 @@ export function formatPercent(value: number, fractionDigits = 1): string {
   return `${value.toFixed(fractionDigits)}%`;
 }
 
-/** Formats a number of years, e.g. 7.83 -> "7.8 years". Singular for ~1. */
+/**
+ * Formats a number of years as a WHOLE number, e.g. 7.83 -> "8 years",
+ * 0.4 -> "0 years". Singular for exactly 1. The app only ever talks about
+ * years in round terms ("8 years sooner"), never "8.5 years".
+ */
 export function formatYears(value: number | null): string {
   if (value === null || !isFinite(value)) return "—";
-  const rounded = Math.round(value * 10) / 10;
+  const rounded = Math.round(value);
   if (rounded === 1) return "1 year";
   return `${rounded} years`;
 }
 
-/** Formats an age, e.g. 47.3 -> "47". Ages are shown as whole numbers in the UI. */
+/**
+ * Oldest age we'll ever name as a real stopping point. Any FIRE age past
+ * this stops being a meaningful "stop working" age and is shown as a cap
+ * instead — a plan that only works at 103 doesn't work.
+ */
+export const MAX_WORKING_AGE = 90;
+
+/**
+ * Formats an age as a whole number, e.g. 47.3 -> "47". Any age beyond the
+ * working-lifetime cap is shown as "90+" rather than a falsely precise 103.
+ */
 export function formatAge(value: number | null): string {
   if (value === null || !isFinite(value)) return "—";
-  return Math.round(value).toString();
+  const rounded = Math.round(value);
+  if (rounded > MAX_WORKING_AGE) return `${MAX_WORKING_AGE}+`;
+  return rounded.toString();
+}
+
+/**
+ * Longer-form age formatter for prose, where a capped age reads better as a
+ * phrase than "90+". Used in verdict sentences and section copy.
+ */
+export function formatAgePhrase(value: number | null): string {
+  if (value === null || !isFinite(value)) return "not in a working lifetime";
+  const rounded = Math.round(value);
+  if (rounded > MAX_WORKING_AGE) return "not in a working lifetime";
+  return rounded.toString();
 }
 
 /**

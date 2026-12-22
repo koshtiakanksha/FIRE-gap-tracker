@@ -48,15 +48,18 @@ FIRE Gap Tracker is built and described as a **financial independence simulation
 
 ## Features
 
-- **One-page dashboard** — header, input panel, output metric cards, progress bar, multi-path growth chart, FIRE age range cards, gap summary, and scenario comparisons, all on a single responsive screen.
-- **Eight required inputs** — current age, target FIRE age, current invested assets, annual expenses, monthly investment, expected annual return, safe withdrawal rate, and inflation rate. One optional input (annual income, for reference only).
-- **Inflation-adjusted modeling** — annual expenses (and therefore the FIRE number) compound with inflation every month over the full projection, not as a single end-of-period multiplication. The dashboard shows both:
-  - **FIRE number, today's dollars** — what you'd need if you retired today.
-  - **FIRE number, future dollars** — what that same lifestyle is projected to cost by your target FIRE age, after inflation.
-- **Conservative / base / optimistic return paths** — every timeline (years to FIRE, estimated FIRE age) is calculated three times: at your expected return minus 2 points, at your expected return exactly, and at your expected return plus 2 points. Returns are floored at 0% for the conservative and base paths so a low input doesn't get pushed into a confusing more-negative number.
-- **FIRE age range cards** — conservative, base, and optimistic FIRE ages displayed side by side, each showing "Not reached" instead of a broken or misleadingly precise number when a path doesn't cross the FIRE number within 100 years.
-- **Multi-line growth chart** — conservative (orange, dashed), base (blue, solid, thicker), and optimistic (green, lightly dotted) portfolio paths plotted together against a dashed purple-gray line showing the inflating FIRE number in future dollars. A custom tooltip labels every line by name and color so it's always clear which value belongs to which path. Colors are shared between the chart and the FIRE age range cards below it, so a line and its matching card are never ambiguous.
-- **"What Moves the Needle"** — three dynamic, real-calculation comparisons: investing $500/month more, reducing annual expenses by $5,000, and modeling returns 2% lower. Every number here is computed live from your actual inputs, not hardcoded.
+- **One answer, then the full plan** — a new visitor sees the three-question front door (see the section above). "See the full breakdown" opens **"Your full plan"**, a single full-width column of plain-question sections, each built around one big number.
+- **Five plain-question sections** —
+  1. **How much do you need?** — the FIRE number ($1.2M), one line of maths ("$48,000 a year ÷ 4% = $1,200,000"), and a small inflation note underneath.
+  2. **Where are you now?** — one wide progress bar labeled "$20,000 of $1,200,000 (2%)".
+  3. **Will you make it by {target}?** — a colored verdict sentence (green on track, amber up to 5 years late, red beyond that), the extra monthly saving needed to hit the target, the growth chart, and a one-line good/expected/bad-markets range.
+  4. **What would change it?** — three tappable cards (save more, spend less, work longer), each showing the resulting age; tapping one updates section 3 and the chart.
+  5. **What if markets are bad?** — the Monte Carlo read in plain words ("In 98 of 100 simulated futures, you get there"), the "returns 2% lower" what-if, and the simulation chart behind a "Show simulation" toggle.
+- **Inputs tucked away** — all eight-plus inputs live in a collapsed "Change your numbers" bar under the header, so the answers lead and the knobs are there when wanted. One optional input (annual income, for reference only).
+- **Inflation-adjusted modeling** — annual expenses (and therefore the FIRE number) compound with inflation every month over the full projection, not as a single end-of-period multiplication. Both the today's-dollars and future-dollars FIRE numbers are shown.
+- **Conservative / base / optimistic return range** — every timeline is calculated at the expected return minus 2 points, exactly, and plus 2 points. The growth chart draws the base case as a bold line with the conservative→optimistic span as a light shaded band, a vertical "Your goal" line at the target age, and a dot where the base line crosses its number.
+- **Honest age numbers** — ages round to whole years, and any age past a working lifetime shows as "90+" or "not in a working lifetime" rather than a false-precision 103.
+- **Definitions on demand** — terms like "safe withdrawal rate" and "future dollars" sit behind small "?" tooltips instead of paragraphs.
 - **Scenario persistence** — inputs autosave to `localStorage` as you type, so refreshing the page never loses your plan. Scenarios saved before Phase 1 (missing an inflation rate) load cleanly and default to 3%.
 - **Reset to sample** — one click restores realistic example values.
 - **Export/import as JSON** — download your scenario as a portable file, or import one back in, with full validation and friendly error messages for malformed files. Older exported files without an inflation rate import cleanly with the same 3% default.

@@ -168,13 +168,32 @@ function evaluateTargetAgeLever(
  * reachable with no finite comparison) sort last, since they don't have a
  * comparable number, not because they're unimportant.
  */
+/**
+ * Levers the "biggest lever" callout is allowed to recommend. A reader can
+ * act on saving more, spending less, or working longer — those are real
+ * decisions. "Earn 1 point more return" and "lower your withdrawal rate"
+ * aren't things a person simply chooses to do, so while they stay in the
+ * ranked list for completeness, they're never surfaced as THE lever to pull.
+ */
+const RECOMMENDABLE_LEVER_IDS: ReadonlySet<SensitivityLeverId> = new Set([
+  "invest-more-10pct",
+  "spend-less-10pct",
+  "later-target-age",
+]);
+
 export function calculateSensitivityAnalysis(inputs: FireInputs): SensitivityAnalysis {
   const baseline = calculateFireResults(inputs);
 
   const leverResults = LEVERS.map((lever) => evaluateLever(lever, inputs, baseline));
 
   const ranked = rankFireLevers(leverResults);
-  const biggestLever = ranked.find((lever) => lever.yearsImprovement !== null && lever.yearsImprovement > 0) ?? null;
+  // The headline recommendation is picked only from levers a person can
+  // actually choose to pull — save more, spend less, or work longer.
+  const biggestLever =
+    ranked.find(
+      (lever) =>
+        RECOMMENDABLE_LEVER_IDS.has(lever.id) && lever.yearsImprovement !== null && lever.yearsImprovement > 0,
+    ) ?? null;
 
   return { leverResults: ranked, biggestLever };
 }

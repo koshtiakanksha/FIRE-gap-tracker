@@ -1,44 +1,41 @@
-import type { ScenarioComparison } from "../types/fire";
+import type { ChangeMove } from "../lib/whatWouldChangeIt";
 
 interface WhatMovesNeedleProps {
-  comparisons: ScenarioComparison[];
+  moves: ChangeMove[];
+  /** Applies a move's inputs as the new plan (updates the verdict and chart). */
+  onApply: (move: ChangeMove) => void;
+  /** The currently-applied move, so the active card can read as selected. */
+  activeId?: ChangeMove["id"] | null;
 }
 
-const directionStyles: Record<ScenarioComparison["direction"], string> = {
-  positive: "border-moss/30 bg-moss/5",
-  negative: "border-ember/30 bg-ember/5",
-  neutral: "border-paper-dim bg-paper-dim/40",
-};
-
-const directionTextStyles: Record<ScenarioComparison["direction"], string> = {
-  positive: "text-moss",
-  negative: "text-ember",
-  neutral: "text-slate",
-};
-
-export default function WhatMovesNeedle({ comparisons }: WhatMovesNeedleProps) {
+/**
+ * "What would change it?" — three tappable cards. Each shows the resulting
+ * age in large type; tapping one re-runs the plan with that change applied,
+ * which updates the verdict and the chart in Section 3.
+ */
+export default function WhatMovesNeedle({ moves, onApply, activeId }: WhatMovesNeedleProps) {
   return (
-    <section>
-      <div className="mb-4">
-        <h2 className="font-display text-xl font-semibold text-ink">What moves the needle</h2>
-        <p className="mt-1 text-sm text-slate">
-          Three quick what-ifs, calculated from your actual numbers — not canned examples.
-        </p>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-3">
-        {comparisons.map((comparison) => (
-          <div
-            key={comparison.id}
-            className={`rounded-xl border p-5 shadow-sm ${directionStyles[comparison.direction]}`}
+    <div className="grid gap-3 sm:grid-cols-3">
+      {moves.map((move) => {
+        const active = move.id === activeId;
+        return (
+          <button
+            key={move.id}
+            type="button"
+            onClick={() => onApply(move)}
+            aria-pressed={active}
+            className={`rounded-xl border bg-white p-5 text-left shadow-sm transition-colors hover:border-ink/40 ${
+              active ? "border-ink ring-1 ring-ink/20" : "border-paper-dim"
+            }`}
           >
-            <p className="font-display text-base font-semibold text-ink">{comparison.title}</p>
-            <p className="mt-1 text-xs text-slate">{comparison.description}</p>
-            <p className={`mt-3 text-sm font-medium leading-snug ${directionTextStyles[comparison.direction]}`}>
-              {comparison.resultText}
+            <p className="text-sm font-medium text-ink">{move.action}</p>
+            <p className="mt-3 font-display text-4xl font-semibold leading-none text-ink">
+              {move.newAge !== null ? move.newAge : "—"}
             </p>
-          </div>
-        ))}
-      </div>
-    </section>
+            <p className="mt-2 text-sm text-slate">{move.outcome}</p>
+          </button>
+        );
+      })}
+    </div>
   );
 }

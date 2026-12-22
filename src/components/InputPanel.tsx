@@ -82,14 +82,6 @@ export default function InputPanel({ inputs, errors, onChange }: InputPanelProps
               allowEmpty
             />
           ))}
-
-          <div className="rounded-lg bg-paper-dim/60 px-3 py-2.5">
-            <p className="text-xs text-slate">
-              <span className="font-medium text-ink">Today's vs. future dollars:</span> today's dollars show value
-              in current spending power. Future dollars include inflation and estimate how much the same lifestyle
-              may cost later.
-            </p>
-          </div>
         </div>
       </div>
 
